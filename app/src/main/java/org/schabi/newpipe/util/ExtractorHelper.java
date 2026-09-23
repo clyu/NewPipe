@@ -78,11 +78,15 @@ public final class ExtractorHelper {
                                                final List<String> contentFilter,
                                                final String sortFilter) {
         checkServiceId(serviceId);
-        return Single.fromCallable(() ->
-                SearchInfo.getInfo(NewPipe.getService(serviceId),
-                        NewPipe.getService(serviceId)
-                                .getSearchQHFactory()
-                                .fromQuery(searchString, contentFilter, sortFilter)));
+        return Single.fromCallable(() -> {
+            final SearchInfo info = SearchInfo.getInfo(NewPipe.getService(serviceId),
+                    NewPipe.getService(serviceId)
+                            .getSearchQHFactory()
+                            .fromQuery(searchString, contentFilter, sortFilter));
+            info.setRelatedItems(
+                    OriginalTitleHelper.restoreOriginalTitles(info.getRelatedItems()));
+            return info;
+        });
     }
 
     public static Single<InfoItemsPage<InfoItem>> getMoreSearchItems(
@@ -92,12 +96,16 @@ public final class ExtractorHelper {
             final String sortFilter,
             final Page page) {
         checkServiceId(serviceId);
-        return Single.fromCallable(() ->
-                SearchInfo.getMoreItems(NewPipe.getService(serviceId),
-                        NewPipe.getService(serviceId)
-                                .getSearchQHFactory()
-                                .fromQuery(searchString, contentFilter, sortFilter), page));
-
+        return Single.fromCallable(() -> {
+            final InfoItemsPage<InfoItem> morePage = SearchInfo.getMoreItems(
+                    NewPipe.getService(serviceId),
+                    NewPipe.getService(serviceId)
+                            .getSearchQHFactory()
+                            .fromQuery(searchString, contentFilter, sortFilter), page);
+            return new InfoItemsPage<>(
+                    OriginalTitleHelper.restoreOriginalTitles(morePage.getItems()),
+                    morePage.getNextPage(), morePage.getErrors());
+        });
     }
 
     public static Single<List<String>> suggestionsFor(final int serviceId, final String query) {
@@ -129,6 +137,27 @@ public final class ExtractorHelper {
     public static Single<ChannelTabInfo> getChannelTab(final int serviceId,
                                                        final ListLinkHandler listLinkHandler,
                                                        final boolean forceLoad) {
+        return getChannelTabWithListedTitles(serviceId, listLinkHandler, forceLoad)
+                .map(info -> {
+                    info.setRelatedItems(
+                            OriginalTitleHelper.restoreOriginalTitles(info.getRelatedItems()));
+                    return info;
+                });
+    }
+
+    /**
+     * Like {@link #getChannelTab(int, ListLinkHandler, boolean)}, but does not look up the original
+     * titles of the videos, for callers which need them only for a part of the videos.
+     *
+     * @param serviceId       the service of the channel
+     * @param listLinkHandler the link handler of the channel tab
+     * @param forceLoad       whether to load the tab even if it is cached
+     * @return the channel tab, whose videos have the titles listed by the service
+     */
+    public static Single<ChannelTabInfo> getChannelTabWithListedTitles(
+            final int serviceId,
+            final ListLinkHandler listLinkHandler,
+            final boolean forceLoad) {
         checkServiceId(serviceId);
         return checkCache(forceLoad, serviceId,
                 listLinkHandler.getUrl(), InfoCache.Type.CHANNEL_TAB,
@@ -141,9 +170,13 @@ public final class ExtractorHelper {
             final ListLinkHandler listLinkHandler,
             final Page nextPage) {
         checkServiceId(serviceId);
-        return Single.fromCallable(() ->
-                ChannelTabInfo.getMoreItems(NewPipe.getService(serviceId),
-                        listLinkHandler, nextPage));
+        return Single.fromCallable(() -> {
+            final InfoItemsPage<InfoItem> page = ChannelTabInfo.getMoreItems(
+                    NewPipe.getService(serviceId), listLinkHandler, nextPage);
+            return new InfoItemsPage<>(
+                    OriginalTitleHelper.restoreOriginalTitles(page.getItems()),
+                    page.getNextPage(), page.getErrors());
+        });
     }
 
     public static Single<CommentsInfo> getCommentsInfo(final int serviceId,
@@ -178,16 +211,26 @@ public final class ExtractorHelper {
                                                        final boolean forceLoad) {
         checkServiceId(serviceId);
         return checkCache(forceLoad, serviceId, url, InfoCache.Type.PLAYLIST,
-                Single.fromCallable(() ->
-                        PlaylistInfo.getInfo(NewPipe.getService(serviceId), url)));
+                Single.fromCallable(() -> {
+                    final PlaylistInfo info =
+                            PlaylistInfo.getInfo(NewPipe.getService(serviceId), url);
+                    info.setRelatedItems(
+                            OriginalTitleHelper.restoreOriginalTitles(info.getRelatedItems()));
+                    return info;
+                }));
     }
 
     public static Single<InfoItemsPage<StreamInfoItem>> getMorePlaylistItems(final int serviceId,
                                                                              final String url,
                                                                              final Page nextPage) {
         checkServiceId(serviceId);
-        return Single.fromCallable(() ->
-                PlaylistInfo.getMoreItems(NewPipe.getService(serviceId), url, nextPage));
+        return Single.fromCallable(() -> {
+            final InfoItemsPage<StreamInfoItem> page =
+                    PlaylistInfo.getMoreItems(NewPipe.getService(serviceId), url, nextPage);
+            return new InfoItemsPage<>(
+                    OriginalTitleHelper.restoreOriginalTitles(page.getItems()),
+                    page.getNextPage(), page.getErrors());
+        });
     }
 
     public static Single<KioskInfo> getKioskInfo(final int serviceId,
