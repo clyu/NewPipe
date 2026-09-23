@@ -26,13 +26,15 @@ import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.feed.FeedInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.ktx.getStringSafe
 import org.schabi.newpipe.local.feed.FeedDatabaseManager
 import org.schabi.newpipe.local.subscription.SubscriptionManager
 import org.schabi.newpipe.util.ChannelTabHelper
 import org.schabi.newpipe.util.ExtractorHelper.getChannelInfo
-import org.schabi.newpipe.util.ExtractorHelper.getChannelTab
+import org.schabi.newpipe.util.ExtractorHelper.getChannelTabWithListedTitles
 import org.schabi.newpipe.util.ExtractorHelper.getMoreChannelTabItems
+import org.schabi.newpipe.util.OriginalTitleHelper
 
 class FeedLoadManager(private val context: Context) {
 
@@ -210,7 +212,7 @@ class FeedLoadManager(private val context: Context) {
                     }
                     .map {
                         Pair(
-                            getChannelTab(subscriptionEntity.serviceId, it, true)
+                            getChannelTabWithListedTitles(subscriptionEntity.serviceId, it, true)
                                 .onErrorReturn(storeOriginalErrorAndRethrow)
                                 .blockingGet(),
                             it
@@ -235,6 +237,14 @@ class FeedLoadManager(private val context: Context) {
                         }
                     }
                     .filterIsInstance<StreamInfoItem>()
+                    // Look up the original titles only of the streams which end up in the feed, see
+                    // FeedDatabaseManager.upsertAll(): it drops most of the listed ones
+                    .filter { stream ->
+                        stream.uploadDate?.let {
+                            it.offsetDateTime() >= FeedDatabaseManager.FEED_OLDEST_ALLOWED_DATE
+                        } ?: (stream.streamType == StreamType.LIVE_STREAM)
+                    }
+                    .let { OriginalTitleHelper.restoreOriginalTitles(it) }
             }
 
             return Notification.createOnNext(
