@@ -2277,9 +2277,13 @@ public final class Player implements PlaybackListener, Listener {
         });
 
         // Disable or enable video and subtitles renderers depending on the
-        // videoAndSubtitlesEnabled value
+        // videoAndSubtitlesEnabled value. Metadata is not used by the app, but it has to be
+        // disabled along with the video: HLS streams with separate audio, such as YouTube
+        // livestreams, have an ID3 metadata track in their video segments, which ExoPlayer would
+        // otherwise keep fetching just for that track.
         trackSelector.setParameters(trackSelector.buildUponParameters()
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !videoAndSubtitlesEnabled)
+                .setTrackTypeDisabled(C.TRACK_TYPE_METADATA, !videoAndSubtitlesEnabled)
                 .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !videoAndSubtitlesEnabled));
     }
 
